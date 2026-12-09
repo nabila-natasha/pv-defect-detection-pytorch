@@ -1,0 +1,10 @@
+# Training + experiments (Google Colab already ships torch/torchvision/pandas/scikit-learn)
+# train.py was developed with these versions:
+torch==2.15.0
+torchvision==0.29.2
+pandas==3.0.5
+scikit-learn==1.9.1
+onnx==1.23.2
+onnxruntime==1.29.0
+matplotlib
+jupyter
