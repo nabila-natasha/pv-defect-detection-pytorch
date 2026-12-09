@@ -1,0 +1,15 @@
+.git
+.venv
+__pycache__
+elpv-dataset
+notebooks
+k8s
+images
+runs
+quick
+*.pt
+*.ipynb
+splits.csv
+train.py
+test.py
+README.md

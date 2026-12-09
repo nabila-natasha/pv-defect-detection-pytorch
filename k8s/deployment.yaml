@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pv-defect
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: pv-defect
+  template:
+    metadata:
+      labels:
+        app: pv-defect
+    spec:
+      containers:
+        - name: pv-defect
+          image: pv-defect:latest
+          imagePullPolicy: IfNotPresent   # image is loaded into kind, not pulled from a registry
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
