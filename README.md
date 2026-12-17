@@ -6,8 +6,8 @@ Capstone 1 for [DataTalks.Club Machine Learning Zoomcamp 2026](https://github.co
 
 **Stack:** PyTorch (ResNet18 transfer learning) · ONNX Runtime · FastAPI · Docker · Kubernetes (kind) · AWS Lambda · Google Colab
 
-> **Project status** (updated 9 Dec 2026): problem, EDA, training and API are done. Docker, Kubernetes and AWS
-> Lambda sections below are marked 🚧 until they have been run and verified. See the [checklist](#evaluation-criteria-checklist).
+> **Project status** (17 Dec 2026): problem, EDA, training, API, Docker and Kubernetes (kind) are done.
+> The AWS Lambda section is marked 🚧 until it has been run. See the [checklist](#evaluation-criteria-checklist).
 
 ---
 
@@ -80,13 +80,15 @@ All runs use AdamW, class-weighted binary cross-entropy, early stopping on valid
 
 (Chance level for PR-AUC is the defect rate, about 0.31.)
 
-**Test results** (ResNet18, threshold 0.659 chosen on the validation set to maximise F1):
+**Test results of the notebook run** (ResNet18, threshold 0.659 chosen on the validation set to maximise F1):
 
 | PR-AUC | Precision | Recall | F1 |
 |---|---|---|---|
 | 0.873 | 0.858 | 0.734 | 0.791 |
 
 Confusion matrix on the 394 test cells: TN 255 · FP 15 · FN 33 · TP 91.
+
+The table below and the per-level breakdown come from this notebook run. The final deployed model (retrained with `train.py`) is reported further down.
 
 Share of test cells flagged as defective, by original label level:
 
@@ -102,14 +104,22 @@ Share of test cells flagged as defective, by original label level:
 - Pretrained models clearly beat the small CNN; augmentation helped (0.908 → 0.882 without it) and dropout 0.5 was marginally best.
 - The top four runs differ by about 0.01 PR-AUC with a single seed and 123 defective validation cells, so they are **not
   reliably different**. ResNet18 was chosen because it is the best and also the fastest.
-- Test PR-AUC (0.873) is lower than validation (0.913). This is expected, because the model and settings were selected on validation.
+- Test PR-AUC is lower than validation in both runs (notebook 0.873 vs 0.913; final model 0.882 vs 0.911). This is expected, because the model and settings were selected on validation.
 - Almost all clear defects (level 1) are found, but the ambiguous **level-0.67 cells are mostly missed**. Recall could be raised
   by lowering the threshold, at the cost of more false alarms.
 
 **Final model:** `train.py` retrains this configuration, exports it to ONNX and writes `models/metrics.json`.
 Numbers can differ slightly from the notebook because GPU training is not bit-for-bit deterministic.
 
-> 🚧 After running `train.py`, paste the values from `models/metrics.json` here.
+**Final model trained with `train.py`** (values from `models/metrics.json`):
+
+| Val PR-AUC | Test PR-AUC | Precision | Recall | F1 | Threshold |
+|---|---|---|---|---|---|
+| 0.911 | 0.882 | 0.848 | 0.766 | 0.805 | 0.573 |
+
+Best epoch 17. Confusion matrix on the 394 test cells: TN 253 · FP 17 · FN 29 · TP 95.
+This is the model in `models/model.onnx` that the API, the Docker image and the Kubernetes deployment serve.
+The notebook and `train.py` runs differ by about 0.01 PR-AUC, which is within the run-to-run noise noted above.
 
 ## 5. Project structure
 
@@ -127,8 +137,13 @@ Numbers can differ slightly from the notebook because GPU training is not bit-fo
 ├── models/                    # model.onnx, metadata.json, metrics.json
 ├── requirements.txt           # serving dependencies (used by Docker)
 ├── requirements-train.txt     # training dependencies
-├── Dockerfile
+├── Dockerfile                 # image for local Docker and Kubernetes
+├── Dockerfile.lambda          # image for AWS Lambda
+├── lambda_handler.py          # Lambda entry point (Mangum wraps the FastAPI app)
+├── requirements-lambda.txt
+├── test_lambda_local.py       # tests the Lambda image locally
 ├── k8s/                       # deployment.yaml, service.yaml
+├── deploy/aws_lambda.md       # AWS Lambda deployment steps
 └── images/                    # screenshots for this README
 ```
 
@@ -137,12 +152,52 @@ Numbers can differ slightly from the notebook because GPU training is not bit-fo
 Everything below uses free tools. Nothing needs to be installed on a local machine.
 
 ```bash
-git clone https://github.com/<your-username>/pv-defect-detection-pytorch.git
+git clone https://github.com/nabila-natasha/pv-defect-detection-pytorch.git
 cd pv-defect-detection-pytorch
 bash download_data.sh            # dataset at the pinned commit -> ./elpv-dataset
 ```
 
 The split is fixed in `splits.csv` (seed 42), and the data version is pinned, so every run uses the same data.
+
+### Quick start: run the project end to end
+
+The trained model (`models/model.onnx`) and `splits.csv` are committed, so you can run the API without retraining.
+Steps 1 to 3 need only Python 3.12. Step 4 needs Docker, and step 5 needs Docker, `kind` and `kubectl`
+(a GitHub Codespace has all three).
+
+```bash
+# 1. Install the serving dependencies
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2. Download the dataset (needed only for test.py, which sends three sample images)
+bash download_data.sh
+
+# 3. Run the API, then in a second terminal test it
+uvicorn predict:app --port 8080
+python test.py                                   # prints /health and three predictions
+# interactive docs: http://localhost:8080/docs
+
+# 4. Docker
+docker build -t pv-defect-api:v1 .
+docker run --rm -p 8080:8080 pv-defect-api:v1    # then: python test.py
+
+# 5. Kubernetes (kind)
+kind create cluster --name pv-defect-cluster
+kind load docker-image pv-defect-api:v1 --name pv-defect-cluster
+kubectl apply -f k8s/
+kubectl port-forward svc/pv-defect 8080:80       # then: python test.py
+```
+
+To retrain the model instead (GPU recommended, for example a free Colab T4):
+
+```bash
+pip install -r requirements-train.txt
+python train.py                                  # writes models/model.onnx, metadata.json, metrics.json
+```
+
+The EDA and the model comparison are in `notebooks/`. Run `01_eda_elpv.ipynb` first, because it creates `splits.csv`.
+The Lambda steps are in [Section 12](#12-cloud-deployment-aws-lambda).
 
 ## 7. Dependencies and environment
 
@@ -205,40 +260,62 @@ python test.py            # sends three sample cells
 
 Invalid uploads return HTTP 400.
 
+![Swagger UI and test output](images/01_api_local.png)
+
 ## 10. Containerization (Docker)
 
-> 🚧 Build and run are verified in step 2 of the plan. Replace this note with a screenshot in `images/`.
-
 ```bash
-docker build -t pv-defect:latest .
-docker run --rm -p 8080:8080 pv-defect:latest
+docker build -t pv-defect-api:v1 .
+docker run --rm -p 8080:8080 pv-defect-api:v1
 python test.py
 ```
 
-The image uses `python:3.12-slim`, the pinned `requirements.txt`, `predict.py` and the `models/` folder.
+The image uses `python:3.12-slim`, the pinned `requirements.txt`, `predict.py` and the `models/` folder
+(about 150 MB compressed).
+
+![Docker images and container test](images/02_docker.png)
 
 ## 11. Kubernetes (local `kind` cluster)
 
-> 🚧 Not yet run. Screenshots of `kubectl get pods,svc` and a test call will go in `images/`.
+A local [kind](https://kind.sigs.k8s.io/) cluster runs inside the GitHub Codespace.
 
 ```bash
-kind create cluster --name pv
-docker build -t pv-defect:latest .
-kind load docker-image pv-defect:latest --name pv
+kind create cluster --name pv-defect-cluster
+kind load docker-image pv-defect-api:v1 --name pv-defect-cluster
 kubectl apply -f k8s/
 kubectl get pods,svc
 kubectl port-forward svc/pv-defect 8080:80
 python test.py
 ```
 
-`k8s/deployment.yaml` runs 2 replicas with a readiness probe on `/health` and CPU/memory limits.
-`k8s/service.yaml` exposes them inside the cluster on port 80.
+`k8s/deployment.yaml` runs 2 replicas of `pv-defect-api:v1` with a readiness probe on `/health` and CPU/memory
+requests and limits. `k8s/service.yaml` exposes them inside the cluster on port 80 (container port 8080).
+
+![Pods and service](images/03_kind_pods.png)
+![Test call through the Service](images/04_kind_test.png)
 
 ## 12. Cloud deployment (AWS Lambda)
 
-> 🚧 Planned. The same container image will be pushed to Amazon ECR and run as a Lambda function with a Function URL
-> (via AWS Lambda Web Adapter). The public URL or a demo video, screenshots and the clean-up steps will be added here.
-> A $1 AWS budget alert is set, and the resources are deleted afterwards to avoid charges.
+The same FastAPI app is packaged as a Lambda container image. [Mangum](https://github.com/Kludex/mangum) translates
+Lambda Function URL events into ASGI requests (`lambda_handler.py`), so `predict.py` is reused unchanged.
+
+Files: `Dockerfile.lambda`, `lambda_handler.py`, `requirements-lambda.txt`, `test_lambda_local.py`,
+and the step-by-step guide in [`deploy/aws_lambda.md`](deploy/aws_lambda.md).
+
+**Tested locally with the Lambda runtime emulator** (the image runs the real Lambda runtime on my machine):
+
+```bash
+docker build --platform linux/amd64 --provenance=false -f Dockerfile.lambda -t pv-defect-lambda:latest .
+docker run --rm -p 9000:8080 pv-defect-lambda:latest
+python test_lambda_local.py
+```
+
+`/health` returns 200, `/predict` returns 200 with a prediction, and a non-image upload returns 400.
+
+![Lambda image tested locally](images/05_lambda_local.png)
+
+> 🚧 **Not yet deployed to AWS.** The remaining steps (push the image to Amazon ECR, create the function and a public
+> Function URL, then clean up) are written in `deploy/aws_lambda.md` and will be added here with screenshots once done.
 
 ## Evaluation criteria checklist
 
@@ -249,12 +326,12 @@ Course rubric items (maximum points as listed on the course page) and where to f
 | Problem description (2) | [Section 1](#1-problem-description) | ✅ |
 | EDA (2) | [Section 3](#3-exploratory-data-analysis), `notebooks/01_eda_elpv.ipynb` | ✅ |
 | Model training (3) | [Section 4](#4-model-training-and-tuning): 3 architectures, learning rate, dropout, augmentation tuned | ✅ |
-| Notebook → script (1) | `train.py` ([Section 8](#8-training-script-notebook--script)) | 🚧 run on Colab and commit `models/` |
+| Notebook → script (1) | `train.py` ([Section 8](#8-training-script-notebook--script)) | ✅ |
 | Reproducibility (1) | `download_data.sh`, pinned commit, `splits.csv`, seed, [Section 6](#6-reproducibility) | ✅ |
 | Model deployment (1) | `predict.py` ([Section 9](#9-model-deployment-fastapi)) | ✅ tested locally |
 | Dependency management (2) | `requirements*.txt`, [Section 7](#7-dependencies-and-environment) | ✅ |
-| Containerization (2) | `Dockerfile`, [Section 10](#10-containerization-docker) | 🚧 verify |
-| Cloud deployment (2) | [Section 11](#11-kubernetes-local-kind-cluster), [Section 12](#12-cloud-deployment-aws-lambda) | 🚧 |
+| Containerization (2) | `Dockerfile`, [Section 10](#10-containerization-docker) | ✅ |
+| Cloud deployment (2) | [Section 11](#11-kubernetes-local-kind-cluster) ✅, [Section 12](#12-cloud-deployment-aws-lambda) 🚧 | Kubernetes done; Lambda image tested locally, AWS deployment pending |
 
 ## Limitations
 
