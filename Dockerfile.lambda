@@ -1,0 +1,10 @@
+# AWS Lambda container image (x86_64). The Kubernetes image is built from the normal Dockerfile.
+FROM public.ecr.aws/lambda/python:3.12
+
+COPY requirements.txt requirements-lambda.txt ./
+RUN pip install --no-cache-dir -r requirements-lambda.txt
+
+COPY predict.py lambda_handler.py ./
+COPY models/ models/
+
+CMD ["lambda_handler.handler"]

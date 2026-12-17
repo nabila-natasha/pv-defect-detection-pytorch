@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: pv-defect
-          image: pv-defect:latest
+          image: pv-defect-api:v1
           imagePullPolicy: IfNotPresent   # image is loaded into kind, not pulled from a registry
           ports:
             - containerPort: 8080
