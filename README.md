@@ -1,13 +1,10 @@
-# PV Cell Defect Detection (PyTorch · ONNX · FastAPI · Docker · Kubernetes · AWS Lambda)
+# PV Cell Defect Detection (PyTorch · ONNX · FastAPI · Docker · Kubernetes)
 
 Deep-learning classifier that flags defective solar cells in electroluminescence (EL) images,
 served as a containerised REST API.
 Capstone 1 for [DataTalks.Club Machine Learning Zoomcamp 2026](https://github.com/DataTalksClub/machine-learning-zoomcamp).
 
-**Stack:** PyTorch (ResNet18 transfer learning) · ONNX Runtime · FastAPI · Docker · Kubernetes (kind) · AWS Lambda · Google Colab
-
-> **Project status** (17 Dec 2026): problem, EDA, training, API, Docker and Kubernetes (kind) are done.
-> The AWS Lambda section is marked 🚧 until it has been run. See the [checklist](#evaluation-criteria-checklist).
+**Stack:** PyTorch (ResNet18 transfer learning) · ONNX Runtime · FastAPI · Docker · Kubernetes (kind) · AWS Lambda (image tested locally) · Google Colab
 
 ---
 
@@ -143,7 +140,7 @@ The notebook and `train.py` runs differ by about 0.01 PR-AUC, which is within th
 ├── requirements-lambda.txt
 ├── test_lambda_local.py       # tests the Lambda image locally
 ├── k8s/                       # deployment.yaml, service.yaml
-├── deploy/aws_lambda.md       # AWS Lambda deployment steps
+├── deploy/aws_lambda.md       # optional AWS Lambda deployment steps (not run)
 └── images/                    # screenshots for this README
 ```
 
@@ -197,7 +194,26 @@ python train.py                                  # writes models/model.onnx, met
 ```
 
 The EDA and the model comparison are in `notebooks/`. Run `01_eda_elpv.ipynb` first, because it creates `splits.csv`.
-The Lambda steps are in [Section 12](#12-cloud-deployment-aws-lambda).
+The Lambda steps are in [Section 12](#12-optional-extra-aws-lambda-image).
+
+### Running the notebooks without Google Colab
+
+The notebooks were written on Colab but do not depend on it. They detect Colab automatically, and anywhere else they
+work from the repo root. The only extra requirement is `git`, which they use to fetch the dataset at the pinned commit.
+
+```bash
+pip install -r requirements-train.txt
+cd notebooks
+jupyter lab                      # or open the notebooks in VS Code
+```
+
+1. Run `01_eda_elpv.ipynb` (CPU is enough). It clones the dataset and rewrites `splits.csv`.
+2. Run `02_train.ipynb`. On a machine without a GPU, first set `QUICK = True` in the settings cell. That runs a
+   1-epoch smoke test that works on CPU. With `QUICK = False` (the saved setting) it runs the full comparison of
+   nine runs, which needs a GPU such as the free Colab T4.
+3. On Colab, intermediate files are saved to your Google Drive folder `MyDrive/pv-defect`, so run notebook 01 before notebook 02.
+
+Both notebooks were also run end to end in quick mode on a CPU machine outside Colab.
 
 ## 7. Dependencies and environment
 
@@ -260,7 +276,7 @@ python test.py            # sends three sample cells
 
 Invalid uploads return HTTP 400.
 
-![Swagger UI and test output](images/01_api_local.png)
+![Swagger UI of the running API](images/01_api_local.png)
 
 ## 10. Containerization (Docker)
 
@@ -294,7 +310,7 @@ requests and limits. `k8s/service.yaml` exposes them inside the cluster on port 
 ![Pods and service](images/03_kind_pods.png)
 ![Test call through the Service](images/04_kind_test.png)
 
-## 12. Cloud deployment (AWS Lambda)
+## 12. Optional extra: AWS Lambda image
 
 The same FastAPI app is packaged as a Lambda container image. [Mangum](https://github.com/Kludex/mangum) translates
 Lambda Function URL events into ASGI requests (`lambda_handler.py`), so `predict.py` is reused unchanged.
@@ -314,8 +330,9 @@ python test_lambda_local.py
 
 ![Lambda image tested locally](images/05_lambda_local.png)
 
-> 🚧 **Not yet deployed to AWS.** The remaining steps (push the image to Amazon ECR, create the function and a public
-> Function URL, then clean up) are written in `deploy/aws_lambda.md` and will be added here with screenshots once done.
+**Not deployed to AWS.** The cloud-style deployment for this project is the Kubernetes cluster in
+[Section 11](#11-kubernetes-local-kind-cluster). The Lambda image is an optional extra. `deploy/aws_lambda.md` lists the
+steps to push it to Amazon ECR and expose it with a Function URL, but I did not run them.
 
 ## Evaluation criteria checklist
 
@@ -331,7 +348,7 @@ Course rubric items (maximum points as listed on the course page) and where to f
 | Model deployment (1) | `predict.py` ([Section 9](#9-model-deployment-fastapi)) | ✅ tested locally |
 | Dependency management (2) | `requirements*.txt`, [Section 7](#7-dependencies-and-environment) | ✅ |
 | Containerization (2) | `Dockerfile`, [Section 10](#10-containerization-docker) | ✅ |
-| Cloud deployment (2) | [Section 11](#11-kubernetes-local-kind-cluster) ✅, [Section 12](#12-cloud-deployment-aws-lambda) 🚧 | Kubernetes done; Lambda image tested locally, AWS deployment pending |
+| Cloud deployment (2) | [Section 11](#11-kubernetes-local-kind-cluster), [Section 12](#12-optional-extra-aws-lambda-image) | ✅ Kubernetes (kind) with screenshots; Lambda image also tested locally |
 
 ## Limitations
 

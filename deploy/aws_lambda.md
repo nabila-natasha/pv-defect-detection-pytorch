@@ -1,3 +1,5 @@
+> These steps were not run against AWS. The region and role name are examples; adapt them to your account.
+
 # Deploying to AWS Lambda (container image + Function URL)
 
 Flow: `Dockerfile.lambda` -> Amazon ECR -> Lambda function -> Function URL (public HTTPS endpoint).
