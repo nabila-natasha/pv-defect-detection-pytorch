@@ -334,22 +334,6 @@ python test_lambda_local.py
 [Section 11](#11-kubernetes-local-kind-cluster). The Lambda image is an optional extra. `deploy/aws_lambda.md` lists the
 steps to push it to Amazon ECR and expose it with a Function URL, but I did not run them.
 
-## Evaluation criteria checklist
-
-Course rubric items (maximum points as listed on the course page) and where to find each in this repo:
-
-| Criterion | Where | Status |
-|---|---|---|
-| Problem description (2) | [Section 1](#1-problem-description) | ✅ |
-| EDA (2) | [Section 3](#3-exploratory-data-analysis), `notebooks/01_eda_elpv.ipynb` | ✅ |
-| Model training (3) | [Section 4](#4-model-training-and-tuning): 3 architectures, learning rate, dropout, augmentation tuned | ✅ |
-| Notebook → script (1) | `train.py` ([Section 8](#8-training-script-notebook--script)) | ✅ |
-| Reproducibility (1) | `download_data.sh`, pinned commit, `splits.csv`, seed, [Section 6](#6-reproducibility) | ✅ |
-| Model deployment (1) | `predict.py` ([Section 9](#9-model-deployment-fastapi)) | ✅ tested locally |
-| Dependency management (2) | `requirements*.txt`, [Section 7](#7-dependencies-and-environment) | ✅ |
-| Containerization (2) | `Dockerfile`, [Section 10](#10-containerization-docker) | ✅ |
-| Cloud deployment (2) | [Section 11](#11-kubernetes-local-kind-cluster), [Section 12](#12-optional-extra-aws-lambda-image) | ✅ Kubernetes (kind) with screenshots; Lambda image also tested locally |
-
 ## Limitations
 
 - **Possible data leakage:** cells come from 44 modules, but the labels have no module ID, so cells from the same module can
